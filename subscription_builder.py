@@ -11,6 +11,7 @@ from urllib.parse import unquote, urlsplit
 from urllib.request import Request, urlopen
 
 SOURCES = (
+    'https://raw.githubusercontent.com/indelingDanil/MyAppVPN-subs/output/vless.txt',
     "https://raw.githubusercontent.com/aviamastersgh/vpn-free-russia/main/verified_configs.txt",
     "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS.txt",
     "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_SS%2BAll_RUS.txt",
@@ -32,7 +33,8 @@ def decode_vmess(line):
     try:
         payload = line[8:].split("#", 1)[0]
         payload += "=" * (-len(payload) % 4)
-        return json.loads(base64.b64decode(payload, altchars=b"-_", validate=True).decode("utf-8"))
+        data = json.loads(base64.b64decode(payload, altchars=b"-_", validate=True).decode("utf-8"))
+        return data if isinstance(data, dict) else {}
     except (ValueError, UnicodeError, TypeError):
         return {}
 
