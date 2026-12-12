@@ -7,6 +7,8 @@ def main():
     seen = set()
     raw = Path("mobile.txt").read_text(encoding="utf-8")
     for source in (
+        'https://raw.githubusercontent.com/indelingDanil/MyAppVPN-subs/output/vless.txt',
+        'https://raw.githubusercontent.com/indelingDanil/MyAppVPN-subs/output/mobile.txt',
         'https://raw.githubusercontent.com/aviamastersgh/vpn-free-russia/main/verified_configs.txt',
         'https://raw.githubusercontent.com/pie-with-jam/PulseProxy/main/githubmirror/30.txt',
     ):
