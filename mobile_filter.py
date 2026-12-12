@@ -4,6 +4,9 @@ from subscription_builder import fetch, valid_node, identity
 from pathlib import Path
 
 SOURCES = (
+    'https://raw.githubusercontent.com/indelingDanil/MyAppVPN-subs/output/mobile.txt',
+    'https://raw.githubusercontent.com/aviamastersgh/vpn-free-russia/main/ru_configs.txt',
+    'https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/WHITE-CIDR-RU-checked.txt',
     "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS_mobile.txt",
     "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/Vless-Reality-White-Lists-Rus-Mobile.txt",
 )
