@@ -45,7 +45,6 @@ jobs:
           esac
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
       - name: Restore candidate cache
-        if: steps.mode.outputs.mode != 'selected'
         uses: actions/cache/restore@v4
         with:
           path: .happ-pool
@@ -62,11 +61,11 @@ jobs:
         shell: bash
         env:
           MODE: ${{ steps.mode.outputs.mode }}
+          HAPP_STAGING: ${{ github.ref == 'refs/heads/happ-health-stage' }}
         run: |
           python -m unittest -v
           python happ_health.py "$MODE" .happ-pool .
       - name: Save candidate cache
-        if: steps.mode.outputs.mode != 'selected'
         uses: actions/cache/save@v4
         with:
           path: .happ-pool

@@ -2,11 +2,13 @@
 """Rank public subscription candidates by a real HTTPS request through Xray."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+import hashlib
 import ipaddress
 import json
 import os
 from pathlib import Path
 import socket
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -208,21 +210,52 @@ def refresh(pool):
         builder.fetch = mobile_filter.fetch = mobile_xhttp_filter.fetch = old_fetch
 
 
+def update_history(path, scores, now):
+    try:
+        prior = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        prior = {}
+    recent = {}
+    if isinstance(prior, dict):
+        for key, records in prior.items():
+            if isinstance(records, list):
+                retained = [r for r in records if isinstance(r, list) and len(r) == 2
+                            and isinstance(r[0], int) and now - 86400 < r[0] <= now
+                            and (r[1] is None or isinstance(r[1], int))]
+                if retained:
+                    recent[key] = retained[-4:]
+    ranks = {}
+    for identity, current in scores.items():
+        key = hashlib.sha256(identity.encode()).hexdigest()
+        records = recent.setdefault(key, [])
+        # A failed current check never passes. Among passing checks, penalize intermittent failures.
+        old = [v for _, v in records]
+        if current is not None:
+            measured = [v for v in old if v is not None] + [current]
+            penalty = round(1000 * old.count(None) / (len(old) + 1))
+            ranks[identity] = round((current + statistics.median(measured)) / 2) + penalty
+        records.append([now, current])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_if_changed(path, json.dumps(recent, separators=(",", ":"), sort_keys=True) + "\n")
+    return ranks
+
+
 def rank(mode, pool, live, check=probe, workers=12):
     nodes_by_file = {}
     unique = {}
     for filename in PROFILES:
         current = read_nodes(live / filename)
-        nodes = (read_nodes(pool / filename) or current) if mode == "full" else current
+        nodes = (read_nodes(pool / filename) + current) if mode == "full" else current
         nodes_by_file[filename] = nodes
         for node in nodes:
             unique.setdefault(builder.identity(node), node)
     with ThreadPoolExecutor(max_workers=workers) as executor:
         scores = dict(zip(unique, executor.map(check, unique.values())))
+    ranks = update_history(pool / "checks.json", scores, int(time.time()))
     safe_to_write = {}
     for filename, (title, limit) in PROFILES.items():
         by_identity = {builder.identity(n): n for n in nodes_by_file[filename]}
-        passing = sorted(((scores[k], k, n) for k, n in by_identity.items() if scores[k] is not None))
+        passing = sorted(((ranks[k], k, n) for k, n in by_identity.items() if k in ranks))
         selected, host_counts = [], {}
         for _, _, node in passing:
             host = urlsplit(node).hostname
@@ -252,6 +285,9 @@ def main():
         if mode == "full" and not all((pool / f).is_file() for f in PROFILES):
             refresh(pool)
         outcomes = rank(mode, pool, live)
+        if os.getenv("HAPP_STAGING") == "true" and not all(outcomes.values()):
+            print("Staging requires all four subscriptions to meet the minimum.")
+            return 1
         if not any(outcomes.values()):
             print("No subscription met the minimum; existing files untouched.")
             return 1

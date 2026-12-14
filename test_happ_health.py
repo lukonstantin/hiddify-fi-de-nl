@@ -1,4 +1,11 @@
+import http.server
+import json
 import os
+import socket
+import ssl
+import subprocess
+import threading
+import time
 from pathlib import Path
 import tempfile
 import unittest
@@ -55,6 +62,86 @@ class HealthTests(unittest.TestCase):
             before = {p: p.read_bytes() for p in live.glob("*.txt")}
             health.rank("selected", pool, live, lambda _: None, workers=1)
             self.assertEqual(before, {p: p.read_bytes() for p in live.glob("*.txt")})
+
+    def test_history_penalizes_previous_failures_and_expires(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "checks.json")
+            health.update_history(path, {"stable": 120, "flaky": None}, 100)
+            ranks = health.update_history(path, {"stable": 140, "flaky": 100}, 200)
+            self.assertLess(ranks["stable"], ranks["flaky"])
+            ranks = health.update_history(path, {"stable": 140, "flaky": 100, "dead": None}, 90000)
+            self.assertLess(ranks["flaky"], ranks["stable"])
+            self.assertNotIn("dead", ranks)
+
+    def test_real_https_through_local_vless(self):
+        for transport in ("tcp", "xhttp"):
+            with self.subTest(transport=transport):
+                self.check_local_vless(transport)
+
+    def check_local_vless(self, transport):
+        xray = os.getenv("XRAY")
+        if not xray:
+            self.skipTest("XRAY not configured")
+
+        class Check(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(204)
+                self.end_headers()
+
+            def log_message(self, *_):
+                pass
+
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            cert, key = directory / "cert.pem", directory / "key.pem"
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                            "-keyout", str(key), "-out", str(cert), "-days", "1",
+                            "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1"],
+                           check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            with http.server.HTTPServer(("127.0.0.1", 0), Check) as https:
+                tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                tls.load_cert_chain(cert, key)
+                https.socket = tls.wrap_socket(https.socket, server_side=True)
+                worker = threading.Thread(target=https.serve_forever)
+                worker.start()
+                try:
+                    with socket.socket() as sock:
+                        sock.bind(("127.0.0.1", 0))
+                        port = sock.getsockname()[1]
+                    config = directory / "server.json"
+                    config.write_text(json.dumps({
+                        "log": {"loglevel": "none"},
+                        "inbounds": [{"listen": "127.0.0.1", "port": port, "protocol": "vless",
+                                      "settings": {"decryption": "none", "clients": [{"id": ID}]},
+                                      "streamSettings": {"network": transport,
+                                                         "xhttpSettings": {"path": "/test", "mode": "packet-up"}}}],
+                        "outbounds": [{"protocol": "freedom", "settings": {"finalRules": [
+                            {"action": "allow", "network": "tcp", "ip": ["127.0.0.1/32"],
+                             "port": str(https.server_port)}
+                        ]}}],
+                    }), encoding="utf-8")
+                    proc = subprocess.Popen([xray, "run", "-config", str(config)],
+                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    try:
+                        for _ in range(40):
+                            try:
+                                with socket.create_connection(("127.0.0.1", port), timeout=.15):
+                                    break
+                            except OSError:
+                                time.sleep(.025)
+                        else:
+                            self.fail("Synthetic VLESS server did not start")
+                        with patch.dict(os.environ, {"CURL_CA_BUNDLE": str(cert)}):
+                            self.assertIsNotNone(health.probe(
+                                f"vless://{ID}@127.0.0.1:{port}?type={transport}&path=%2Ftest&mode=packet-up", xray=xray,
+                                url=f"https://127.0.0.1:{https.server_port}/",
+                                resolve=lambda *_: "127.0.0.1"))
+                    finally:
+                        proc.terminate()
+                        proc.wait(timeout=5)
+                finally:
+                    https.shutdown()
+                    worker.join(timeout=5)
 
     def test_bad_endpoint_never_passes_real_probe(self):
         xray = os.getenv("XRAY")

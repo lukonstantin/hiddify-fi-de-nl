@@ -8,8 +8,8 @@ client-side steps are required to update existing subscription URLs.
 A passing candidate must transfer an HTTPS request through Xray, not just
 accept a TCP connection. Current check support is VLESS and Trojan on common
 transports, including VLESS XHTTP/REALITY; unsupported variants are not ranked.
-The limits, in subscription order, are 20 / 30 / 20 / 20. The fastest passing
-candidates are kept (at most two per host). If fewer than five qualify, that
+The limits, in subscription order, are 20 / 30 / 20 / 20. Passing candidates are ranked by latency and failures over the last 24 hours
+within the GitHub cache, then kept in rank order (at most two per host). If fewer than five qualify, that
 subscription keeps its existing content. Checking from GitHub does not
 establish availability on any particular mobile network.
 
