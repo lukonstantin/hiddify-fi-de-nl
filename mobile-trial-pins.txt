@@ -1,0 +1,2 @@
+# Stable IDs of nodes confirmed on the phone, one per line.
+# Only pins that still appear in the wide subscription sources are included.
