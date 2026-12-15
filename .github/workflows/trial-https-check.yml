@@ -1,0 +1,26 @@
+name: Verify Hiddify trial candidates
+on:
+  push:
+    branches: [mobile-trial-verify]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Xray
+        run: |
+          curl -fLsS --retry 2 --max-time 40 -o "$RUNNER_TEMP/xray.zip" https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip
+          echo "b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82  $RUNNER_TEMP/xray.zip" | sha256sum -c -
+          unzip -oq "$RUNNER_TEMP/xray.zip" xray -d "$RUNNER_TEMP"
+          echo "XRAY=$RUNNER_TEMP/xray" >> "$GITHUB_ENV"
+      - name: Verify HTTPS
+        run: |
+          python -m unittest -q test_subscription_builder.py test_happ_health.py test_mobile_trial.py
+          curl -qfsS --max-time 10 -o /dev/null https://www.gstatic.com/generate_204
+          curl -qfsS --max-time 10 -o /dev/null https://connectivitycheck.gstatic.com/generate_204
+          python -u trial_https_check.py
