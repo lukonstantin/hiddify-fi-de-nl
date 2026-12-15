@@ -6,11 +6,8 @@ Test reachability in the Hiddify app on the network where the VPN will be used. 
 
 ## Separate Hiddify Mobile Trial
 
-`mobile-trial.txt` uses only configurations already present in the four wide
-outputs. It targets 26 entries: an 18-entry baseline plus an eight-entry daily
-rotation (Moscow time), subject to source changes and user-confirmed pins.
-It balances connection types and limits repeated IP prefixes or domain groups.
-Those are diversity heuristics, not independent providers or reachability tests.
-Report the short Trial ID after testing a real site on mobile data so a confirmed
-node can be pinned in `mobile-trial-pins.txt` while it remains in the source.
-The original four subscription URLs are unaffected.
+`mobile-trial.txt` is a checked snapshot from the same existing public sources.
+Each included configuration passed two HTTPS requests through the proxy from
+GitHub Actions. This does not verify connectivity from a mobile operator.
+The hourly refresh does not overwrite the checked snapshot with untested entries.
+The four original subscription URLs retain their previous refresh behavior.
